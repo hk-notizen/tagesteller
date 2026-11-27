@@ -98,7 +98,7 @@ function offToFood(p) {
     id: 'off:' + p.code,
     code: p.code,
     name: name || 'Unbenanntes Produkt',
-    brand: (p.brands || '').split(',')[0].trim(),
+    brand: String(p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim(),
     unit: unitMl ? 'ml' : 'g',
     serving: Number.isFinite(serving) && serving > 0 ? serving : null,
     servingLabel: p.serving_size || '',
@@ -123,14 +123,16 @@ async function fetchJSON(url, ms = 15000) {
   } finally { clearTimeout(t); }
 }
 async function offSearch(q) {
-  const params = `search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=30&sort_by=unique_scans_n&fields=${OFF_FIELDS}`;
-  let data = await fetchJSON(`https://de.openfoodfacts.org/cgi/search.pl?${params}`);
-  let products = data.products || [];
-  if (!products.length) {
-    data = await fetchJSON(`https://world.openfoodfacts.org/cgi/search.pl?${params}`);
-    products = data.products || [];
-  }
-  return products.filter((p) => p.code).map(offToFood);
+  // Open-Food-Facts-Suchdienst (search-a-licious); zuerst Produkte aus Deutschland
+  const base = `https://search.openfoodfacts.org/search?page_size=30&langs=de&fields=${OFF_FIELDS}&q=`;
+  let data = await fetchJSON(base + encodeURIComponent(`${q} countries:"en:germany"`));
+  let hits = data.hits || [];
+  if (!hits.length) { data = await fetchJSON(base + encodeURIComponent(q)); hits = data.hits || []; }
+  return hits.filter((p) => p.code).map((p) => {
+    const f = offToFood({ ...p, brands: Array.isArray(p.brands) ? p.brands.join(',') : p.brands });
+    if (!hasNutr(f)) f.lazy = true; // Nährwerte beim Antippen nachladen
+    return f;
+  });
 }
 async function offProduct(code) {
   const data = await fetchJSON(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`);
@@ -284,7 +286,7 @@ function closeAllSheets() { while (sheets.length) closeSheet(); }
 
 /* ---------- Add sheet (search) ---------- */
 function foodRow(f, extra = '') {
-  const kcal = hasNutr(f) ? `${fmt(f.per100.kcal)} kcal / 100 ${esc(f.unit)}` : 'Keine Nährwerte';
+  const kcal = hasNutr(f) ? `${fmt(f.per100.kcal)} kcal / 100 ${esc(f.unit)}` : f.lazy ? 'Antippen für Nährwerte' : 'Keine Nährwerte';
   return `<li><button type="button" class="row" data-food="${esc(f.id)}">
     <span class="main"><span class="t">${esc(f.name)}${f.source === 'custom' ? '<span class="badge">Eigenes</span>' : ''}</span>
     <span class="s num">${f.brand ? esc(f.brand) + ' · ' : ''}${kcal}</span></span>${extra}</button></li>`;
@@ -306,9 +308,18 @@ function openAddSheet(meal) {
   const rec = openSheet({ title: `Hinzufügen: ${mealLabel}`, body: wrap });
   const results = $('#results', wrap);
   const cache = new Map();
-  const bindRows = () => $$('[data-food]', results).forEach((b) => (b.onclick = () => {
-    const f = cache.get(b.dataset.food) || S.foods[b.dataset.food];
-    if (!f) return;
+  let busy = false;
+  const bindRows = () => $$('[data-food]', results).forEach((b) => (b.onclick = async () => {
+    let f = cache.get(b.dataset.food) || S.foods[b.dataset.food];
+    if (!f || busy) return;
+    if (f.lazy) {
+      busy = true;
+      const sub = $('.s', b); const before = sub.textContent; sub.textContent = 'Lade Nährwerte …';
+      try { const full = await offProduct(f.code); if (full) { f = full; cache.set(f.id, f); } else { f = { ...f, lazy: false }; } }
+      catch (e) { toast('Nährwerte konnten nicht geladen werden. Bitte nochmal antippen.'); }
+      busy = false; sub.textContent = before;
+      if (f.lazy || !rec.sh.isConnected) return;
+    }
     if (!hasNutr(f)) { openCustomFood({ prefill: f, meal }); return; }
     openFoodSheet(f, { meal });
   }));
@@ -400,7 +411,7 @@ function openFoodSheet(food, { meal, entry } = {}) {
     if (entry) {
       entry.amount = amount; entry.meal = curMeal;
     } else {
-      if (!S.foods[food.id]) S.foods[food.id] = food;
+      if (!S.foods[food.id]) { const { lazy, ...clean } = food; S.foods[food.id] = clean; }
       list.push({
         id: uid(), meal: curMeal, foodId: food.id, name: food.name, brand: food.brand || '', code: food.code || '',
         unit: u, serving: food.serving || null, servingLabel: food.servingLabel || '', per100: { ...food.per100 }, amount,
