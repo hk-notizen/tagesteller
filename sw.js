@@ -1,5 +1,5 @@
 /* Offline-Cache für die App-Dateien. Bei jeder Änderung VERSION erhöhen. */
-const VERSION = 'tagesteller-3';
+const VERSION = 'tagesteller-4';
 const ASSETS = ['./', './index.html', './app.js', './style.css', './vendor/zxing.min.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

@@ -234,6 +234,7 @@ function renderDiary() {
         ${macro('f', 'Fett', tot.f, g.f)}
       </div>
     </section>
+    ${installHint()}
     <div class="meals">${meals}</div>`;
 
   $('#prevDay').onclick = () => shiftDay(-1);
@@ -733,6 +734,16 @@ function renderProfile() {
       S = blank(); save(); UI.tab = 'profile'; render(); toast('Alle Daten gelöscht');
     };
   }
+}
+
+/* ---------- Install-Hinweis (nur im Browser, nicht in der installierten App) ---------- */
+const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+function installHint() {
+  if (isStandalone()) return '';
+  return `<section class="install card">
+    <b>Noch nicht installiert</b>
+    <p class="hint">So kommt Tagesteller auf deinen Home-Bildschirm: In Safari unten rechts auf die drei Punkte <b>•••</b> tippen, dann <b>Teilen</b>, dann <b>Zum Home-Bildschirm</b> und <b>Hinzufügen</b>. Siehst du die Safari-Leiste nicht, ziehe die Seite kurz nach unten.</p>
+  </section>`;
 }
 
 /* ---------- Boot ---------- */

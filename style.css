@@ -321,3 +321,6 @@ label.field { display: grid; gap: 6px; font-size: 14px; color: var(--ink-2); }
   .ring { width: 112px; height: 112px; }
   .ring .big { font-size: 25px; }
 }
+
+.install { margin-top: 16px; display: grid; gap: 6px; border: 1px dashed var(--accent); box-shadow: none; }
+.install b { font-weight: 650; }
